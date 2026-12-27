@@ -740,8 +740,8 @@ def save_photon_hdf5(data_dict:dict,
         dictionary containing the compression type
         and level. Passed to pytables `tables.Filters()`.
     close : bool
-        If True (default) the HDF5 file is closed before
-        returning. If False the file is left open.
+        If True (default), close the HDF5 file even if writing or
+        validation fails. If False, leave the file open.
     validate : bool
         if True, after saving perform a validation step
         raising an error if the specs are not followed.
@@ -808,38 +808,38 @@ def save_photon_hdf5(data_dict:dict,
     ## Create the HDF5 file
     print('Saving: %s' % h5_fname)
     title = _spec_dict.get_descr('/').encode()
-    if h5file is None:
-        h5file = tables.open_file(str(h5_fname), mode="w", title=title,
-                                  filters=comp_filter)
-    else:
-        # If file already opened set only the root-node TITLE
-        h5file.set_node_attr('/', attrname='TITLE', attrvalue=title)
-
-    # Saving a file reference, useful in case of errors
-    data_dict.update(_data_file=h5file)
-
-    ## Identity info needs to be added after the file is created
-    _populate_identity(data_dict, h5file)
-
-    ## Save root attributes
-    for name, value in root_attributes.items():
-        h5file.root._f_setattr(name, value)
-
-    ## Save everything else to disk
-    if user_descr is not None:
-        user_descr = dict()
-    _save_photon_hdf5_dict(h5file.root, data_dict,
-                           user_descr=user_descr, debug=debug)
-    h5file.flush()
-
-    ## Validation
     try:
+        if h5file is None:
+            h5file = tables.open_file(str(h5_fname), mode="w", title=title,
+                                      filters=comp_filter)
+        else:
+            # If file already opened set only the root-node TITLE
+            h5file.set_node_attr('/', attrname='TITLE', attrvalue=title)
+
+        # Saving a file reference, useful in case of errors
+        data_dict.update(_data_file=h5file)
+
+        ## Identity info needs to be added after the file is created
+        _populate_identity(data_dict, h5file)
+
+        ## Save root attributes
+        for name, value in root_attributes.items():
+            h5file.root._f_setattr(name, value)
+
+        ## Save everything else to disk
+        if user_descr is not None:
+            user_descr = dict()
+        _save_photon_hdf5_dict(h5file.root, data_dict,
+                               user_descr=user_descr, debug=debug)
+        h5file.flush()
+
+        ## Validation
         if validate:
             kwargs = dict(skip_measurement_specs=skip_measurement_specs,
                           warnings=warnings, require_setup=require_setup)
             assert_valid_photon_hdf5(h5file, **kwargs)
     finally:
-        if close:
+        if close and h5file is not None:
             h5file.close()
     return h5file
 

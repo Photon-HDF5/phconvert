@@ -276,8 +276,8 @@ def save_photon_hdf5(data_dict,
             overwrites it).
         compression (dict): a dictionary containing the compression type
             and level. Passed to pytables `tables.Filters()`.
-        close (bool): If True (default) the HDF5 file is closed before
-            returning. If False the file is left open.
+        close (bool): If True (default), close the HDF5 file even if writing
+            or validation fails. If False, leave the file open.
         validate (bool): if True, after saving perform a validation step
             raising an error if the specs are not followed.
         warnings (bool): if True, print warnings for important optional fields
@@ -316,26 +316,26 @@ def save_photon_hdf5(data_dict,
     title = official_fields_specs['/'][0].encode()
     h5file = tables.open_file(h5_fname, mode="w", title=title,
                               filters=comp_filter)
-    # Saving a file reference is useful in case of error
-    data_dict.update(_data_file=h5file)
-
-    # Identity info needs to be added after the file is created
-    _populate_identity(data_dict, h5file)
-
-    # Save root attributes
-    for name, value in root_attributes.items():
-        h5file.root._f_setattr(name, value)
-
-    # Save everything else to disk
-    fields_descr = {k: v[0] for k, v in official_fields_specs.items()}
-    if user_descr is not None:
-        fields_descr.update(user_descr)
-    _save_photon_hdf5_dict(h5file.root, data_dict,
-                           fields_descr=fields_descr, debug=debug)
-    h5file.flush()
-
-    # Validation
     try:
+        # Saving a file reference is useful in case of error
+        data_dict.update(_data_file=h5file)
+
+        # Identity info needs to be added after the file is created
+        _populate_identity(data_dict, h5file)
+
+        # Save root attributes
+        for name, value in root_attributes.items():
+            h5file.root._f_setattr(name, value)
+
+        # Save everything else to disk
+        fields_descr = {k: v[0] for k, v in official_fields_specs.items()}
+        if user_descr is not None:
+            fields_descr.update(user_descr)
+        _save_photon_hdf5_dict(h5file.root, data_dict,
+                               fields_descr=fields_descr, debug=debug)
+        h5file.flush()
+
+        # Validation
         if validate:
             kwargs = dict(skip_measurement_specs=skip_measurement_specs,
                           warnings=warnings, require_setup=require_setup)

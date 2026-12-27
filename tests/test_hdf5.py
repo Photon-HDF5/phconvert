@@ -44,6 +44,26 @@ def test_saveminimal():
                                  timestamps_specs=timestamps_specs))
     phc.hdf5.save_photon_hdf5(data, require_setup=False)
 
+
+@pytest.mark.parametrize("hdf5", [phc.hdf5, phc.v04.hdf5], ids=["current", "v04"])
+@pytest.mark.parametrize("close", [True, False])
+def test_close_on_write_error(tmp_path, hdf5, close):
+    data = dict(description=None,
+                photon_data=dict(timestamps=timestamps, detectors=detectors,
+                                 timestamps_specs=timestamps_specs))
+    # The missing value is rejected by the writer, or by PyTables for v0.4.
+    with pytest.raises((ValueError, TypeError)):
+        hdf5.save_photon_hdf5(data, h5_fname=str(tmp_path / 'invalid.hdf5'),
+                              require_setup=False, close=close)
+
+    h5file = data['_data_file']
+    try:
+        assert bool(h5file.isopen) == (not close)
+    finally:
+        if h5file.isopen:
+            h5file.close()
+
+
 @pytest.mark.filterwarnings("ignore")
 def test_saveCW():
     measurement_specs = dict(measurement_type='smFRET-usALEX',
