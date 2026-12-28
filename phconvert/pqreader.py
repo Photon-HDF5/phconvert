@@ -1036,7 +1036,7 @@ def _overflow_correction_PT2_loop(times, dets, channel_bit, wraparound, version)
     """ Process overflows and markers of PT2 type records in a loop, ideal for 
     numba acceleration"""
     overflow = 0
-    loc = 0
+    wraparound = int(wraparound)
     mask = np.ones(dets.shape, dtype=np.bool_)
     ch_bit = 2**channel_bit - 1
     marker_ids = list()
@@ -1046,17 +1046,15 @@ def _overflow_correction_PT2_loop(times, dets, channel_bit, wraparound, version)
             if mk_id == 0:
                 mask[i] = False
                 overflow += wraparound
-            else:
-                times[i] += overflow - (times[i] & 0b1111) # picoquant didn't take off unused time bits, but we will
-                marker_ids.append(mk_id)
-                dets[i] = (times[i] & 0b1111) + 2**channel_bit
-        else:
-            loc += 1
-            times[i] += overflow
+                continue
+            # The low four bits of a marker encode its ID, not arrival time.
+            times[i] -= mk_id
+            dets[i] = mk_id + 2**channel_bit
+            marker_ids.append(dets[i])
+        times[i] += overflow
     times = times[mask]
     dets = dets[mask]
     marker_ids = np.unique(np.array(marker_ids, dtype=np.uint8))
-    marker_ids = marker_ids + 2**channel_bit
     return times, dets, marker_ids
 
 
@@ -1131,21 +1129,15 @@ def _overflow_correction_PT2_base(times, dets, channel_bit, wraparound, version)
     Process overflows and markers of PT2 type records using numpy functions
     more memory intensive but faster for non-numba systems
     """
-    mask = (dets==2**channel_bit-1)
-    tover = np.bitwise_and(times, 0xF)
-    overflow_mask = (tover == 0)*mask
-    times += np.cumsum(overflow_mask, dtype=np.uint64)*int(wraparound)
-    times = times[~overflow_mask]
-    dets = dets[~overflow_mask]
-    tover = tover[~overflow_mask]
-    mask = mask[~overflow_mask]
-    markers = tover[mask]
-    max_shift = max([markers.max(), 2**channel_bit-1])
-    if max_shift > 255:
-        dets = dets.astype(np.int16)
-    dets[mask] = tover[mask] + 2**(max_shift.bit_length())
-    marker_ids = dets[mask]
-    return times, dets, marker_ids
+    special = dets == 2**channel_bit - 1
+    overflow_mask = special & ((times & 0xF) == 0)
+    markers = special & ~overflow_mask
+    marker_bits = times[markers] & 0xF
+    times[markers] -= marker_bits
+    dets[markers] = marker_bits + 2**channel_bit
+    times += np.cumsum(overflow_mask, dtype=times.dtype) * int(wraparound)
+    marker_ids = np.unique(dets[markers])
+    return times[~overflow_mask], dets[~overflow_mask], marker_ids
     
     
 if has_numba:

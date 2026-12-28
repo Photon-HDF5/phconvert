@@ -106,6 +106,29 @@ def test_ptu_overflow_correction(filename):
     assert np.all(timestamps == timestamps2)
 
 
+@pytest.mark.parametrize('ovcfunc', [
+    'base', 'loop', 'auto',
+    pytest.param('numba', marks=pytest.mark.skipif(
+        not phc.pqreader.has_numba, reason='Numba is not installed')),
+])
+@pytest.mark.parametrize('records, expected_times, expected_dets, expected_markers', [
+    # Only special records use the low four time bits as a marker mask.
+    ([0x10000005, 0xF0000013, 0xF0000000, 0xF0000002, 0xF0000013, 0x20000025],
+     [5, 16, 210698240, 210698240 + 16, 210698240 + 37], [1, 19, 18, 19, 2], [18, 19]),
+    ([0x00000001, 0xF0000000, 0xF0000000, 0x10000007],
+     [1, 2 * 210698240 + 7], [0, 1], []),
+], ids=['markers', 'no_markers'])
+def test_picoharp_t2_records(ovcfunc, records, expected_times, expected_dets, expected_markers):
+    spec = phc.pqreader._ptu_rec_type['rtPicoHarp300T2']
+    times, dets, nanotimes, marker_ids = phc.pqreader.process_pturecords(
+        np.array(records, dtype=np.uint32), spec, ovcfunc=ovcfunc)
+
+    np.testing.assert_array_equal(times, expected_times)
+    np.testing.assert_array_equal(dets, expected_dets)
+    np.testing.assert_array_equal(marker_ids, expected_markers)
+    assert nanotimes is None
+
+
 def test_load_ptu(filename):
     """Test consistency of data loaded from PTU files."""
     assert os.path.isfile(filename), 'File not found: %s' % filename
